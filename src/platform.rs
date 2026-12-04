@@ -17,7 +17,6 @@ pub type ConsoleImpl = <PlatformImpl as Platform>::Console;
 /// Platform-specific code.
 pub trait Platform {
     type Console: Read + ReadReady + Send + Write + WriteReady;
-    type Rtc;
 
     /// The IRQ used by the RTC.
     const RTC_IRQ: IntId;
@@ -34,15 +33,13 @@ pub trait Platform {
     ///
     /// This should return `Some` the first time it is called, but may return `None` on subsequent
     /// calls.
-    fn parts(&mut self) -> Option<PlatformParts<Self::Console, Self::Rtc>>;
+    fn parts(&mut self) -> Option<PlatformParts<Self::Console>>;
 
     fn setup_gic(_gic: &mut GicV3) {}
 }
 
 /// The drivers provided by each platform.
-pub struct PlatformParts<Console, Rtc> {
+pub struct PlatformParts<Console> {
     /// The primary console.
     pub console: Console,
-    /// The real-time clock.
-    pub rtc: Rtc,
 }

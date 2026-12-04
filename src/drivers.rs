@@ -3,6 +3,7 @@
 // See LICENSE-APACHE and LICENSE-MIT for details.
 
 mod pl011;
+pub mod pl031;
 mod uart16550;
 
 use arm_gic::{IntId, wfi};

@@ -23,7 +23,7 @@ mod platform;
 pub mod secondary_entry;
 mod virtio;
 
-use crate::{exceptions::current_el, interrupts::init_gic};
+use crate::{drivers::pl031::make_pl031, exceptions::current_el, interrupts::init_gic};
 use aarch64_paging::paging::{MemoryRegion, PAGE_SIZE};
 use aarch64_rt::entry;
 use alloc::vec::Vec;
@@ -111,15 +111,18 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
         idmap.activate();
     }
     PAGETABLE.call_once(|| idmap);
+    let idmap = PAGETABLE.get().unwrap();
 
     info!("Initialising GIC...");
     // SAFETY: We trust that the FDT is accurate, and we've already mapped things and activated the
     // pagetable.
     unsafe {
-        init_gic(&fdt, &PAGETABLE.get().unwrap());
+        init_gic(&fdt, &idmap);
     }
 
-    let mut devices = Devices::new(parts.rtc);
+    // SAFETY: We only call this once, and we trust that the FDT is correct.
+    let rtc = unsafe { make_pl031(&fdt, &idmap) }.expect("No PL031 found");
+    let mut devices = Devices::new(rtc);
     // SAFETY: We only call this once, and we trust that the FDT is correct and the platform has
     // mapped all MMIO regions appropriately.
     unsafe { find_virtio_mmio_devices(&fdt, &mut devices) };

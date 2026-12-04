@@ -10,18 +10,14 @@ use crate::{
 };
 use aarch64_rt::InitialPagetable;
 use arm_gic::{IntId, Trigger, gicv3::GicV3};
-use arm_pl031::Rtc;
 use core::ptr::NonNull;
 use uart_16550::{Config, Uart16550, backend::MmioBackend};
 
 /// Base address of the first 8250 UART.
 const UART_BASE_ADDRESS: NonNull<u8> = NonNull::new(0x03f8 as _).unwrap();
 
-/// Base address of the PL030 RTC.
-const PL030_BASE_ADDRESS: *mut u32 = 0x2000 as _;
-
 pub struct Crosvm {
-    parts: Option<PlatformParts<Uart16550<MmioBackend>, Rtc>>,
+    parts: Option<PlatformParts<Uart16550<MmioBackend>>>,
 }
 
 impl Crosvm {
@@ -42,7 +38,6 @@ impl Crosvm {
 
 impl Platform for Crosvm {
     type Console = Uart16550<MmioBackend>;
-    type Rtc = Rtc;
 
     const RTC_IRQ: IntId = IntId::spi(1);
 
@@ -53,18 +48,11 @@ impl Platform for Crosvm {
         // Enables the RBR data available interrupt.
         uart.init(Config::default()).unwrap();
         Self {
-            // SAFETY: The various base addresses are valid and mapped, and `create` is only called
-            // once so there are no aliases.
-            parts: Some(unsafe {
-                PlatformParts {
-                    console: uart,
-                    rtc: Rtc::new(PL030_BASE_ADDRESS),
-                }
-            }),
+            parts: Some(PlatformParts { console: uart }),
         }
     }
 
-    fn parts(&mut self) -> Option<PlatformParts<Uart16550<MmioBackend>, Rtc>> {
+    fn parts(&mut self) -> Option<PlatformParts<Uart16550<MmioBackend>>> {
         self.parts.take()
     }
 
