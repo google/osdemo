@@ -18,6 +18,7 @@ use core::{
     num::NonZeroUsize,
     ptr::{self, NonNull},
 };
+use safe_mmio::{PhysicalInstance, UniqueMmioPointer};
 use spin::Once;
 
 const ASID: usize = 0;
@@ -166,6 +167,48 @@ impl IdMap {
                 let pa = IdTranslation::<El23Attributes>::virtual_to_physical(range.start());
                 mapping.map_range(range, pa, EL2_DEVICE_ATTRIBUTES, Constraints::empty())
             }
+        }
+    }
+
+    /// Returns whether the given region is all mapped with the standard device attributes.
+    fn is_device_mapped(&self, range: &MemoryRegion) -> bool {
+        match self {
+            IdMap::El1 { mapping } => mapping.walk_range(range, &mut |_, descriptor, _| {
+                if descriptor.flags() - El1Attributes::TABLE_OR_PAGE == EL1_DEVICE_ATTRIBUTES {
+                    Ok(())
+                } else {
+                    Err(())
+                }
+            }),
+            IdMap::El2 { mapping } => mapping.walk_range(range, &mut |_, descriptor, _| {
+                if descriptor.flags() - El23Attributes::TABLE_OR_PAGE == EL2_DEVICE_ATTRIBUTES {
+                    Ok(())
+                } else {
+                    Err(())
+                }
+            }),
+        }
+        .is_ok()
+    }
+
+    /// Checks that the given device physical instance is mapped, and returns the corresponding virtual
+    /// address as a `UniqueMmioPointer`.
+    pub fn take_mapped_device<T>(
+        &self,
+        physical_instance: PhysicalInstance<T>,
+    ) -> Option<UniqueMmioPointer<'_, T>> {
+        // Everything is identify mapped, if it is mapped at all.
+        let virtual_address = physical_instance.pa();
+        if self.is_device_mapped(&MemoryRegion::new(
+            virtual_address,
+            virtual_address + size_of::<T>(),
+        )) {
+            let pointer = NonNull::new(virtual_address as *mut T).unwrap();
+            // SAFETY: The `PhysicalInstance` gives us unique ownership of the device, and we just checked
+            // that it is mapped.
+            Some(unsafe { UniqueMmioPointer::new(pointer) })
+        } else {
+            None
         }
     }
 

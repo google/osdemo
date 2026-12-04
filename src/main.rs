@@ -116,7 +116,7 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
     // SAFETY: We trust that the FDT is accurate, and we've already mapped things and activated the
     // pagetable.
     unsafe {
-        init_gic(&fdt);
+        init_gic(&fdt, &PAGETABLE.get().unwrap());
     }
 
     let mut devices = Devices::new(parts.rtc);

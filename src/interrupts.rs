@@ -5,20 +5,21 @@
 use crate::{
     cpus::{PerCoreState, current_cpu_index, new_per_core_state_with_default},
     exceptions::init_irq_routing,
+    pagetable::IdMap,
     platform::{Platform, PlatformImpl},
 };
 use alloc::collections::btree_map::BTreeMap;
 use arm_gic::{
-    IntId, InterruptGroup, UniqueMmioPointer,
+    IntId, InterruptGroup,
     gicv3::{
         GicCpuInterface, GicV3,
         registers::{Gicd, GicrSgi},
     },
 };
-use core::ptr::NonNull;
 use dtoolkit::{Node, fdt::Fdt, standard::NodeStandard};
 use log::{debug, info, trace};
 use percore::{ExceptionLock, exception_free};
+use safe_mmio::PhysicalInstance;
 use spin::{Once, mutex::SpinMutex};
 
 type IrqHandler = &'static (dyn Fn(IntId) + Sync);
@@ -117,9 +118,9 @@ pub fn handle_irq() {
 /// # Safety
 ///
 /// This must only be called once, to avoid creating multiple drivers with aliases to the same GIC.
-/// The given FDT must accurately reflect the platform, and the GIC device must already be mapped
-/// in the pagetable and not used anywhere else.
-unsafe fn make_gic(fdt: &Fdt) -> Option<GicV3<'static>> {
+/// The given FDT must accurately reflect the platform, and the GIC device must not be used anywhere
+/// else.
+unsafe fn make_gic<'a>(fdt: &Fdt, idmap: &'a IdMap) -> Option<GicV3<'a>> {
     let cpu_count = fdt.cpus().unwrap().cpus().count();
 
     let node = fdt.root().find_compatible("arm,gic-v3").next()?;
@@ -137,11 +138,23 @@ unsafe fn make_gic(fdt: &Fdt) -> Option<GicV3<'static>> {
     );
     assert_eq!(gicd_region_size, size_of::<Gicd>());
     assert!(gicr_region_size >= size_of::<GicrSgi>() * cpu_count);
-    let gicd = NonNull::new(gicd_region.address::<u64>().unwrap() as _).unwrap();
-    let gicr = NonNull::new(gicr_region.address::<u64>().unwrap() as _).unwrap();
-    debug!("GICD: {gicd:?} GICR: {gicr:?} cpu_count {cpu_count}");
     // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
-    let gic = unsafe { GicV3::new(UniqueMmioPointer::new(gicd), gicr, cpu_count) }
+    let gicd_physical =
+        unsafe { PhysicalInstance::new(gicd_region.address::<u64>().unwrap() as _) };
+    // TODO: Use a new PhysicalInstance type that keeps track of size, as there will likely be more
+    // than one redistributor frame. Currently the type only represents the first frame, although
+    // GicV3::new takes ownership of all of them.
+    // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
+    let gicr_physical =
+        unsafe { PhysicalInstance::new(gicr_region.address::<u64>().unwrap() as _) };
+    let gicd = idmap
+        .take_mapped_device(gicd_physical)
+        .expect("GICD not mapped");
+    let mut gicr = idmap
+        .take_mapped_device(gicr_physical)
+        .expect("GICR not mapped");
+    debug!("GICD: {gicd:?} GICR: {gicr:?} cpu_count {cpu_count}");
+    let gic = unsafe { GicV3::new(gicd, gicr.ptr_nonnull(), cpu_count) }
         .expect("Error creating GICv3 driver");
 
     Some(gic)
@@ -154,13 +167,13 @@ unsafe fn make_gic(fdt: &Fdt) -> Option<GicV3<'static>> {
 ///
 /// The given FDT must accurately reflect the platform, and the GIC device must already be mapped
 /// in the pagetable and not used anywhere else.
-pub unsafe fn init_gic(fdt: &Fdt) {
+pub unsafe fn init_gic(fdt: &Fdt, idmap: &'static IdMap) {
     init_irq_routing();
 
     GIC.call_once(|| {
         // SAFETY: Our caller promised that the FDT is accurate, and the call_once ensures that this
         // isn't called more than once.
-        let mut gic = unsafe { make_gic(fdt) }.expect("No GIC found in FDT");
+        let mut gic = unsafe { make_gic(fdt, idmap) }.expect("No GIC found in FDT");
 
         debug!("gic.setup...");
         gic.setup(0);
