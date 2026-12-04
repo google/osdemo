@@ -50,22 +50,30 @@ pub fn irq_finish(rtc: &mut Rtc) {
 }
 
 /// Sets an alarm for 5 seconds in the future.
-pub fn alarm<'a>(console: &mut impl Write, mut args: impl Iterator<Item = &'a str>, rtc: &mut Rtc) {
-    irq_finish(rtc);
+pub fn alarm<'a>(
+    console: &mut impl Write,
+    mut args: impl Iterator<Item = &'a str>,
+    rtc: &mut Option<Rtc>,
+) {
+    if let Some(rtc) = rtc {
+        irq_finish(rtc);
 
-    let Some(delay) = args.next() else {
-        writeln!(console, "Usage:").unwrap();
-        writeln!(console, "  alarm <delay>").unwrap();
-        return;
-    };
-    let Ok(delay) = delay.parse() else {
-        writeln!(console, "Invalid delay time").unwrap();
-        return;
-    };
+        let Some(delay) = args.next() else {
+            writeln!(console, "Usage:").unwrap();
+            writeln!(console, "  alarm <delay>").unwrap();
+            return;
+        };
+        let Ok(delay) = delay.parse() else {
+            writeln!(console, "Invalid delay time").unwrap();
+            return;
+        };
 
-    let timestamp = rtc.get_time();
-    let alarm_time = timestamp + Duration::seconds(delay);
-    rtc.set_match(alarm_time).unwrap();
-    rtc.enable_interrupt(true);
-    writeln!(console, "Set alarm for {alarm_time}").unwrap();
+        let timestamp = rtc.get_time();
+        let alarm_time = timestamp + Duration::seconds(delay);
+        rtc.set_match(alarm_time).unwrap();
+        rtc.enable_interrupt(true);
+        writeln!(console, "Set alarm for {alarm_time}").unwrap();
+    } else {
+        writeln!(console, "No RTC found").unwrap();
+    }
 }

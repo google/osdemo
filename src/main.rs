@@ -120,9 +120,11 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
         init_gic(&fdt, &idmap);
     }
 
+    let mut devices = Devices::default();
+
     // SAFETY: We only call this once, and we trust that the FDT is correct.
-    let rtc = unsafe { make_pl031(&fdt, &idmap) }.expect("No PL031 found");
-    let mut devices = Devices::new(rtc);
+    devices.rtc = unsafe { make_pl031(&fdt, &idmap) };
+
     // SAFETY: We only call this once, and we trust that the FDT is correct and the platform has
     // mapped all MMIO regions appropriately.
     unsafe { find_virtio_mmio_devices(&fdt, &mut devices) };

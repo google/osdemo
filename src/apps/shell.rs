@@ -101,9 +101,13 @@ fn read_line(console: &mut (impl Write + Read)) -> ArrayVec<u8, 128> {
     }
 }
 
-fn date(console: &mut (impl Write + Read), rtc: &mut Rtc) {
-    let time = rtc.get_time();
-    writeln!(console, "{time}").unwrap();
+fn date(console: &mut (impl Write + Read), rtc: &mut Option<Rtc>) {
+    if let Some(rtc) = rtc {
+        let time = rtc.get_time();
+        writeln!(console, "{time}").unwrap();
+    } else {
+        writeln!(console, "No RTC found").unwrap();
+    }
 }
 
 fn dtdump(console: &mut impl Write, fdt: &Fdt) {

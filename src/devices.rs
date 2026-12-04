@@ -10,20 +10,10 @@ use virtio_drivers::{
     transport::SomeTransport,
 };
 
+#[derive(Default)]
 pub struct Devices {
-    pub rtc: Rtc,
+    pub rtc: Option<Rtc>,
     pub block: Vec<VirtIOBlk<VirtioHal, SomeTransport<'static>>>,
     pub console: Vec<VirtIOConsole<VirtioHal, SomeTransport<'static>>>,
     pub vsock: Vec<VsockConnectionManager<VirtioHal, SomeTransport<'static>>>,
-}
-
-impl Devices {
-    pub fn new(rtc: Rtc) -> Self {
-        Self {
-            rtc,
-            block: Vec::new(),
-            console: Vec::new(),
-            vsock: Vec::new(),
-        }
-    }
 }
