@@ -141,12 +141,10 @@ unsafe fn make_gic<'a>(fdt: &Fdt, idmap: &'a IdMap) -> Option<GicV3<'a>> {
     // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
     let gicd_physical =
         unsafe { PhysicalInstance::new(gicd_region.address::<u64>().unwrap() as _) };
-    // TODO: Use a new PhysicalInstance type that keeps track of size, as there will likely be more
-    // than one redistributor frame. Currently the type only represents the first frame, although
-    // GicV3::new takes ownership of all of them.
     // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
-    let gicr_physical =
-        unsafe { PhysicalInstance::new(gicr_region.address::<u64>().unwrap() as _) };
+    let gicr_physical: PhysicalInstance<[GicrSgi]> = unsafe {
+        PhysicalInstance::new_with_metadata(gicr_region.address::<u64>().unwrap() as _, cpu_count)
+    };
     let gicd = idmap
         .take_mapped_device(gicd_physical)
         .expect("GICD not mapped");
@@ -154,7 +152,7 @@ unsafe fn make_gic<'a>(fdt: &Fdt, idmap: &'a IdMap) -> Option<GicV3<'a>> {
         .take_mapped_device(gicr_physical)
         .expect("GICR not mapped");
     debug!("GICD: {gicd:?} GICR: {gicr:?} cpu_count {cpu_count}");
-    let gic = unsafe { GicV3::new(gicd, gicr.ptr_nonnull(), cpu_count) }
+    let gic = unsafe { GicV3::new(gicd, gicr.ptr_nonnull().cast(), cpu_count) }
         .expect("Error creating GICv3 driver");
 
     Some(gic)

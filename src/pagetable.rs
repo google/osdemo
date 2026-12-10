@@ -18,7 +18,7 @@ use core::{
     num::NonZeroUsize,
     ptr::{self, NonNull},
 };
-use safe_mmio::{PhysicalInstance, UniqueMmioPointer};
+use safe_mmio::{PhysicalInstance, Pointee, UniqueMmioPointer};
 use spin::Once;
 
 const ASID: usize = 0;
@@ -193,7 +193,7 @@ impl IdMap {
 
     /// Checks that the given device physical instance is mapped, and returns the corresponding virtual
     /// address as a `UniqueMmioPointer`.
-    pub fn take_mapped_device<T>(
+    pub fn take_mapped_device<T: Pointee + ?Sized>(
         &self,
         physical_instance: PhysicalInstance<T>,
     ) -> Option<UniqueMmioPointer<'_, T>> {
@@ -201,9 +201,13 @@ impl IdMap {
         let virtual_address = physical_instance.pa();
         if self.is_device_mapped(&MemoryRegion::new(
             virtual_address,
-            virtual_address + size_of::<T>(),
+            virtual_address + physical_instance.size_of_val(),
         )) {
-            let pointer = NonNull::new(virtual_address as *mut T).unwrap();
+            let pointer = NonNull::new(T::from_raw_parts_mut(
+                physical_instance.pa() as *mut (),
+                physical_instance.metadata(),
+            ))
+            .unwrap();
             // SAFETY: The `PhysicalInstance` gives us unique ownership of the device, and we just checked
             // that it is mapped.
             Some(unsafe { UniqueMmioPointer::new(pointer) })
