@@ -39,8 +39,6 @@ impl Crosvm {
 impl Platform for Crosvm {
     type Console = Uart16550<MmioBackend>;
 
-    const RTC_IRQ: IntId = IntId::spi(1);
-
     unsafe fn create() -> Self {
         // SAFETY: There is a suitable UART at this base address on crosvm, and we have mapped it
         // with an appropriate device mapping. `create` is only called once so there are no aliases.

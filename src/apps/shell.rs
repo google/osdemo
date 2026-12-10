@@ -8,6 +8,8 @@ use crate::{
         cpus::{cpus, sgi, start_cpu},
     },
     devices::Devices,
+    drivers::DriverWithInterrupt,
+    interrupts::remove_shared_irq_handler,
 };
 use arm_gic::{gicv3::GicCpuInterface, irq_enable};
 use arm_pl031::Rtc;
@@ -38,7 +40,9 @@ pub fn main(
 ) {
     info!("Configuring IRQs...");
     GicCpuInterface::set_priority_mask(0xff);
-    alarm::irq_setup();
+    if let Some(rtc) = &devices.rtc {
+        alarm::irq_setup(rtc);
+    }
     irq_enable();
 
     loop {
@@ -73,7 +77,9 @@ pub fn main(
             }
         }
     }
-    alarm::irq_remove();
+    if let Some(rtc) = &devices.rtc {
+        remove_shared_irq_handler(rtc.intid);
+    }
 }
 
 fn read_line(console: &mut (impl Write + Read)) -> ArrayVec<u8, 128> {
@@ -101,9 +107,9 @@ fn read_line(console: &mut (impl Write + Read)) -> ArrayVec<u8, 128> {
     }
 }
 
-fn date(console: &mut (impl Write + Read), rtc: &mut Option<Rtc>) {
+fn date(console: &mut (impl Write + Read), rtc: &mut Option<DriverWithInterrupt<Rtc>>) {
     if let Some(rtc) = rtc {
-        let time = rtc.get_time();
+        let time = rtc.driver.get_time();
         writeln!(console, "{time}").unwrap();
     } else {
         writeln!(console, "No RTC found").unwrap();

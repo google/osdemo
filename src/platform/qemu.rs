@@ -37,8 +37,6 @@ impl Qemu {
 impl Platform for Qemu {
     type Console = Uart<'static>;
 
-    const RTC_IRQ: IntId = IntId::spi(2);
-
     unsafe fn create() -> Self {
         let mut uart = Uart::new(
             // SAFETY: UART_BASE_ADDRESS is valid and mapped, and `create` is only called once so

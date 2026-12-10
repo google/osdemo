@@ -2,7 +2,7 @@
 // This project is dual-licensed under Apache 2.0 and MIT terms.
 // See LICENSE-APACHE and LICENSE-MIT for details.
 
-use crate::virtio::VirtioHal;
+use crate::{drivers::DriverWithInterrupt, virtio::VirtioHal};
 use alloc::vec::Vec;
 use arm_pl031::Rtc;
 use virtio_drivers::{
@@ -12,7 +12,7 @@ use virtio_drivers::{
 
 #[derive(Default)]
 pub struct Devices {
-    pub rtc: Option<Rtc>,
+    pub rtc: Option<DriverWithInterrupt<Rtc>>,
     pub block: Vec<VirtIOBlk<VirtioHal, SomeTransport<'static>>>,
     pub console: Vec<VirtIOConsole<VirtioHal, SomeTransport<'static>>>,
     pub vsock: Vec<VsockConnectionManager<VirtioHal, SomeTransport<'static>>>,

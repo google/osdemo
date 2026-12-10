@@ -4,12 +4,15 @@
 
 //! Wrapper around the `arm_pl031` crate.
 
-use crate::pagetable::IdMap;
-use arm_gic::UniqueMmioPointer;
+use crate::{
+    drivers::{DriverWithInterrupt, parse_interrupt},
+    pagetable::IdMap,
+};
+use arm_gic::{IntId, Trigger};
 use arm_pl031::Rtc;
 use dtoolkit::{Node, Property, fdt::Fdt, standard::NodeStandard};
 use log::info;
-use safe_mmio::PhysicalInstance;
+use safe_mmio::{PhysicalInstance, UniqueMmioPointer};
 
 /// Registers for a PL031 RTC device.
 pub struct Pl031Registers(#[expect(unused)] [u8; 256]);
@@ -27,7 +30,9 @@ fn create(mut registers: UniqueMmioPointer<'static, Pl031Registers>) -> Rtc {
 ///
 /// This must only be called once. The given FDT must accurately reflect the platform, and the PL031
 /// device must not be used anywhere else.
-unsafe fn take_physical_instance(fdt: &Fdt) -> Option<PhysicalInstance<Pl031Registers>> {
+unsafe fn take_physical_instance(
+    fdt: &Fdt,
+) -> Option<(PhysicalInstance<Pl031Registers>, IntId, Trigger)> {
     let node = fdt
         .root()
         .find_compatible("arm,pl031")
@@ -46,9 +51,21 @@ unsafe fn take_physical_instance(fdt: &Fdt) -> Option<PhysicalInstance<Pl031Regi
         .expect("PL031 region missing");
     info!("  PL031: {region:?}");
     assert!(region.size::<u64>().unwrap() as usize >= size_of::<Pl031Registers>());
+    let (intid, trigger) = node
+        .property("interrupts")
+        .expect("PL031 missing interrupts property")
+        .as_prop_encoded_array([1, 1, 1])
+        .expect("Invalid interrupts property on PL031 node")
+        .map(parse_interrupt)
+        .next()
+        .expect("Empty interrupts property");
 
     // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
-    Some(unsafe { PhysicalInstance::new(region.address::<u64>().unwrap() as _) })
+    Some((
+        unsafe { PhysicalInstance::new(region.address::<u64>().unwrap() as _) },
+        intid,
+        trigger,
+    ))
 }
 
 /// Finds the first PL031 in the given device tree, takes ownership of it and contructs a driver for
@@ -58,11 +75,15 @@ unsafe fn take_physical_instance(fdt: &Fdt) -> Option<PhysicalInstance<Pl031Regi
 ///
 /// This must only be called once. The given FDT must accurately reflect the platform, and the PL031
 /// device must not be used anywhere else.
-pub unsafe fn make_pl031(fdt: &Fdt, idmap: &'static IdMap) -> Option<Rtc> {
+pub unsafe fn make_pl031(fdt: &Fdt, idmap: &'static IdMap) -> Option<DriverWithInterrupt<Rtc>> {
     // SAFETY: The caller promises only to call us once, and that the FDT is correct.
-    let physical_instance = unsafe { take_physical_instance(&fdt) }?;
+    let (physical_instance, intid, trigger) = unsafe { take_physical_instance(&fdt) }?;
     let registers = idmap
         .take_mapped_device(physical_instance)
         .expect("PL031 not mapped");
-    Some(create(registers))
+    Some(DriverWithInterrupt {
+        driver: create(registers),
+        intid,
+        trigger,
+    })
 }

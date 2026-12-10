@@ -22,7 +22,7 @@ use percore::{ExceptionLock, exception_free};
 use safe_mmio::PhysicalInstance;
 use spin::{Once, mutex::SpinMutex};
 
-type IrqHandler = &'static (dyn Fn(IntId) + Sync);
+pub type IrqHandler = &'static (dyn Fn(IntId) + Sync);
 
 static SHARED_IRQ_HANDLERS: ExceptionLock<SpinMutex<BTreeMap<IntId, IrqHandler>>> =
     ExceptionLock::new(SpinMutex::new(BTreeMap::new()));
