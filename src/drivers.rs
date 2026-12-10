@@ -11,7 +11,8 @@ use crate::{
     interrupts::{GIC, IrqHandler, set_private_irq_handler, set_shared_irq_handler},
 };
 use arm_gic::{IntId, Trigger, wfi};
-use dtoolkit::Cells;
+use dtoolkit::{Cells, Node, Property, fdt::FdtNode};
+use safe_mmio::PhysicalInstance;
 
 /// Trait for device drivers which can handle interrupts.
 pub trait InterruptDriven {
@@ -75,4 +76,32 @@ impl<T> DriverWithInterrupt<T> {
             gic.enable_interrupt(self.intid, None, true).unwrap();
         }
     }
+}
+
+/// Finds the address and IRQ of the given device from the device tree and takes ownership of it.
+///
+/// # Safety
+///
+/// This must only be called once for a given device. The given FDT must accurately reflect the
+/// platform, and the device must must not be owned anywhere else.
+unsafe fn take_physical_instance<T>(
+    node: FdtNode,
+) -> Option<(PhysicalInstance<T>, IntId, Trigger)> {
+    let region = node.reg().unwrap().unwrap().next().expect("Region missing");
+    assert!(region.size::<u64>().unwrap() as usize >= size_of::<T>());
+    let (intid, trigger) = node
+        .property("interrupts")
+        .expect("Interrupts property missing")
+        .as_prop_encoded_array([1, 1, 1])
+        .expect("Invalid interrupts property")
+        .map(parse_interrupt)
+        .next()
+        .expect("Empty interrupts property");
+
+    Some((
+        // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
+        unsafe { PhysicalInstance::new(region.address::<u64>().unwrap() as _) },
+        intid,
+        trigger,
+    ))
 }

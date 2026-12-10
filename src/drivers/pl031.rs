@@ -44,29 +44,9 @@ unsafe fn take_physical_instance(
         }))
         .next()?;
     info!("Found PL031 node {}", node.name());
-    let region = node
-        .reg()
-        .unwrap()
-        .unwrap()
-        .next()
-        .expect("PL031 region missing");
-    info!("  PL031: {region:?}");
-    assert!(region.size::<u64>().unwrap() as usize >= size_of::<Pl031Registers>());
-    let (intid, trigger) = node
-        .property("interrupts")
-        .expect("PL031 missing interrupts property")
-        .as_prop_encoded_array([1, 1, 1])
-        .expect("Invalid interrupts property on PL031 node")
-        .map(parse_interrupt)
-        .next()
-        .expect("Empty interrupts property");
-
-    // SAFETY: Our caller promised that the device tree is accurate and we are only called once.
-    Some((
-        unsafe { PhysicalInstance::new(region.address::<u64>().unwrap() as _) },
-        intid,
-        trigger,
-    ))
+    // SAFETY: This is the only place that calls this with this node, and our caller must only call
+    // us once.
+    unsafe { super::take_physical_instance(node) }
 }
 
 /// Finds the first PL031 in the given device tree, takes ownership of it and contructs a driver for
