@@ -122,7 +122,7 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
     // SAFETY: We trust that the FDT is accurate, and we've already mapped things and activated the
     // pagetable.
     unsafe {
-        init_gic(&fdt, &idmap);
+        init_gic(&fdt, idmap);
     }
     debug!("Platform GIC setup");
     platform.setup_gic(&mut GIC.get().unwrap().lock());
@@ -130,7 +130,7 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
     let mut devices = Devices::default();
 
     // SAFETY: We only call this once, and we trust that the FDT is correct.
-    devices.rtc = unsafe { make_pl031(&fdt, &idmap) };
+    devices.rtc = unsafe { make_pl031(&fdt, idmap) };
 
     // SAFETY: We only call this once, and we trust that the FDT is correct and the platform has
     // mapped all MMIO regions appropriately.

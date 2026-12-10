@@ -4,10 +4,7 @@
 
 //! Wrapper around the `arm_pl031` crate.
 
-use crate::{
-    drivers::{DriverWithInterrupt, parse_interrupt},
-    pagetable::IdMap,
-};
+use crate::{drivers::DriverWithInterrupt, pagetable::IdMap};
 use arm_gic::{IntId, Trigger};
 use arm_pl031::Rtc;
 use dtoolkit::{Node, Property, fdt::Fdt, standard::NodeStandard};
@@ -58,7 +55,7 @@ unsafe fn take_physical_instance(
 /// device must not be used anywhere else.
 pub unsafe fn make_pl031(fdt: &Fdt, idmap: &'static IdMap) -> Option<DriverWithInterrupt<Rtc>> {
     // SAFETY: The caller promises only to call us once, and that the FDT is correct.
-    let (physical_instance, intid, trigger) = unsafe { take_physical_instance(&fdt) }?;
+    let (physical_instance, intid, trigger) = unsafe { take_physical_instance(fdt) }?;
     let registers = idmap
         .take_mapped_device(physical_instance)
         .expect("PL031 not mapped");

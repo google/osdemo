@@ -151,6 +151,7 @@ unsafe fn make_gic<'a>(fdt: &Fdt, idmap: &'a IdMap) -> Option<GicV3<'a>> {
         .take_mapped_device(gicr_physical)
         .expect("GICR not mapped");
     debug!("GICD: {gicd:?} GICR: {gicr:?} cpu_count {cpu_count}");
+    // SAFETY: gicr_base comes from a UniqueMmioPointer, which guarantees it is valid.
     let gic = unsafe { GicV3::new(gicd, gicr.ptr_nonnull().cast(), cpu_count) }
         .expect("Error creating GICv3 driver");
 
