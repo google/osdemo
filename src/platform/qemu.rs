@@ -5,25 +5,26 @@
 use super::{Platform, PlatformParts};
 use crate::{
     console::Console,
+    drivers::pl011::take_physical_instance,
     interrupts::set_shared_irq_handler,
     pagetable::{EL1_DEVICE_ATTRIBUTES, EL1_MEMORY_ATTRIBUTES},
+    platform::take_early_mapped_device,
 };
 use aarch64_rt::InitialPagetable;
 use arm_gic::{IntId, Trigger, gicv3::GicV3};
-use arm_pl011_uart::{Interrupts, PL011Registers, Uart, UniqueMmioPointer};
-use core::ptr::NonNull;
-
-/// Base address of the first PL011 UART.
-const UART_BASE_ADDRESS: *mut PL011Registers = 0x900_0000 as _;
+use arm_pl011_uart::{Interrupts, PL011Registers, Uart};
+use core::ops::Range;
+use dtoolkit::fdt::Fdt;
+use safe_mmio::PhysicalInstance;
 
 /// The QEMU aarch64 virt platform.
 pub struct Qemu {
-    parts: Option<PlatformParts<Uart<'static>>>,
+    pl011_physical: Option<PhysicalInstance<PL011Registers>>,
+    pl011_intid: IntId,
+    pl011_trigger: Trigger,
 }
 
 impl Qemu {
-    const CONSOLE_IRQ: IntId = IntId::spi(1);
-
     /// Returns the initial hard-coded page table to use before the Rust code starts.
     pub const fn initial_idmap() -> InitialPagetable {
         let mut idmap = [0; 512];
@@ -37,28 +38,33 @@ impl Qemu {
 impl Platform for Qemu {
     type Console = Uart<'static>;
 
-    unsafe fn create() -> Self {
-        let mut uart = Uart::new(
-            // SAFETY: UART_BASE_ADDRESS is valid and mapped, and `create` is only called once so
-            // there are no aliases
-            unsafe { UniqueMmioPointer::new(NonNull::new(UART_BASE_ADDRESS).unwrap()) },
-        );
-        uart.set_interrupt_masks(Interrupts::RXI);
+    const EARLY_DEVICE_RANGES: &[Range<usize>] = &[0..0x40000000, 0x4000000000..0x4040000000];
+
+    unsafe fn create(fdt: &Fdt) -> Self {
+        // SAFETY: create is only called once with an accurate FDT.
+        let (pl011_physical, pl011_intid, pl011_trigger) =
+            unsafe { take_physical_instance(fdt) }.expect("No PL011");
         Self {
-            parts: Some(PlatformParts { console: uart }),
+            pl011_physical: Some(pl011_physical),
+            pl011_intid,
+            pl011_trigger,
         }
     }
 
     fn parts(&mut self) -> Option<PlatformParts<Uart<'static>>> {
-        self.parts.take()
+        let pl011_physical = self.pl011_physical.take()?;
+        let mut uart = Uart::new(take_early_mapped_device::<Self, _>(pl011_physical).unwrap());
+        uart.set_interrupt_masks(Interrupts::RXI);
+
+        Some(PlatformParts { console: uart })
     }
 
-    fn setup_gic(gic: &mut GicV3) {
-        gic.set_interrupt_priority(Self::CONSOLE_IRQ, None, 0x10)
+    fn setup_gic(&self, gic: &mut GicV3) {
+        gic.set_interrupt_priority(self.pl011_intid, None, 0x10)
             .unwrap();
-        gic.set_trigger(Self::CONSOLE_IRQ, None, Trigger::Level)
+        gic.set_trigger(self.pl011_intid, None, self.pl011_trigger)
             .unwrap();
-        gic.enable_interrupt(Self::CONSOLE_IRQ, None, true).unwrap();
-        set_shared_irq_handler(Self::CONSOLE_IRQ, &Console::<Uart>::handle_irq);
+        gic.enable_interrupt(self.pl011_intid, None, true).unwrap();
+        set_shared_irq_handler(self.pl011_intid, &Console::<Uart>::handle_irq);
     }
 }

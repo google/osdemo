@@ -2,9 +2,9 @@
 // This project is dual-licensed under Apache 2.0 and MIT terms.
 // See LICENSE-APACHE and LICENSE-MIT for details.
 
-mod pl011;
+pub mod pl011;
 pub mod pl031;
-mod uart16550;
+pub mod uart16550;
 
 use crate::{
     cpus::current_cpu_index,

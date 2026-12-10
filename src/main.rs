@@ -23,7 +23,11 @@ mod platform;
 pub mod secondary_entry;
 mod virtio;
 
-use crate::{drivers::pl031::make_pl031, exceptions::current_el, interrupts::init_gic};
+use crate::{
+    drivers::pl031::make_pl031,
+    exceptions::current_el,
+    interrupts::{GIC, init_gic},
+};
 use aarch64_paging::paging::{MemoryRegion, PAGE_SIZE};
 use aarch64_rt::entry;
 use alloc::vec::Vec;
@@ -64,16 +68,17 @@ static FDT: Once<Fdt<'static>> = Once::new();
 entry!(main);
 fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
     let fdt_address = x0 as *const u8;
+    // SAFETY: We trust that the FDT pointer we were given is valid, and this is the only time we
+    // use it.
+    let fdt = unsafe { Fdt::from_raw(fdt_address).unwrap() };
+
     // SAFETY: We only call `PlatformImpl::create` here, once on boot.
-    let mut platform = unsafe { PlatformImpl::create() };
+    let mut platform = unsafe { PlatformImpl::create(&fdt) };
     let mut parts = platform.parts().unwrap();
     writeln!(parts.console, "DemoOS starting at EL{}...", current_el()).unwrap();
     let mut console = console::init(parts.console);
     logger::init(console.shared(), LOG_LEVEL).unwrap();
     info!("FDT address: {fdt_address:?}");
-    // SAFETY: We trust that the FDT pointer we were given is valid, and this is the only time we
-    // use it.
-    let fdt = unsafe { Fdt::from_raw(fdt_address).unwrap() };
     info!("FDT size: {} bytes", fdt.data().len());
     debug!("FDT: {fdt}");
     for reserved in fdt.memory_reservations() {
@@ -119,6 +124,8 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
     unsafe {
         init_gic(&fdt, &idmap);
     }
+    debug!("Platform GIC setup");
+    platform.setup_gic(&mut GIC.get().unwrap().lock());
 
     let mut devices = Devices::default();
 

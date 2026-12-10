@@ -15,7 +15,8 @@ use log::info;
 use safe_mmio::{PhysicalInstance, UniqueMmioPointer};
 
 /// Registers for a PL031 RTC device.
-pub struct Pl031Registers(#[expect(unused)] [u8; 256]);
+#[repr(C)]
+pub struct Pl031Registers([u8; 256]);
 
 /// Creates an instance of the RTC driver given a unique pointer to its registers.
 fn create(mut registers: UniqueMmioPointer<'static, Pl031Registers>) -> Rtc {

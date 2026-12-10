@@ -6,7 +6,6 @@ use crate::{
     cpus::{PerCoreState, current_cpu_index, new_per_core_state_with_default},
     exceptions::init_irq_routing,
     pagetable::IdMap,
-    platform::{Platform, PlatformImpl},
 };
 use alloc::collections::btree_map::BTreeMap;
 use arm_gic::{
@@ -175,8 +174,6 @@ pub unsafe fn init_gic(fdt: &Fdt, idmap: &'static IdMap) {
 
         debug!("gic.setup...");
         gic.setup(0);
-        debug!("Platform GIC setup");
-        PlatformImpl::setup_gic(&mut gic);
 
         SpinMutex::new(gic)
     });
