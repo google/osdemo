@@ -15,7 +15,7 @@ use arm_gic::{IntId, Trigger, gicv3::GicV3};
 use core::ops::Range;
 use dtoolkit::fdt::Fdt;
 use safe_mmio::PhysicalInstance;
-use uart_16550::{Config, Uart16550, backend::MmioBackend};
+use uart_16550::{Config, Uart16550, backend::MmioBackend, spec::registers::IER};
 
 pub struct Crosvm {
     uart_physical: Option<PhysicalInstance<Uart16550Registers>>,
@@ -59,7 +59,11 @@ impl Platform for Crosvm {
         let mut uart =
             uart16550::create(take_early_mapped_device::<Self, _>(uart_physical).unwrap());
         // Enables the RBR data available interrupt.
-        uart.init(Config::default()).unwrap();
+        uart.init(Config {
+            interrupts: IER::DATA_READY,
+            ..Default::default()
+        })
+        .unwrap();
 
         Some(PlatformParts { console: uart })
     }
