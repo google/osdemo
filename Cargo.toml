@@ -35,6 +35,6 @@ spin = { version = "0.12.0", features = [
   "spin_mutex",
 ], default-features = false }
 uart_16550 = { version = "0.10.0", features = ["embedded-io"] }
-virtio-drivers = { version = "0.13.0", default-features = false, features = [
+virtio-drivers = { version = "0.14.0", default-features = false, features = [
   "alloc",
 ] }

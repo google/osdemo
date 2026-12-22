@@ -101,8 +101,9 @@ pub fn find_virtio_pci_devices(pci_root: &mut PciRoot<MmioCam>, devices: &mut De
     for (device_function, info) in pci_root.enumerate_bus(0) {
         if let Some(virtio_type) = virtio_device_type(&info) {
             info!("  VirtIO {virtio_type:?} {info} at {device_function}");
+            // SAFETY: This is the only place we create a transport for this device.
             let mut transport =
-                PciTransport::new::<VirtioHal, _>(pci_root, device_function).unwrap();
+                unsafe { PciTransport::new::<VirtioHal, _>(pci_root, device_function) }.unwrap();
             info!(
                 "Detected virtio PCI device with device type {:?}, features {:#018x}, status {:?}",
                 transport.device_type(),
@@ -120,7 +121,12 @@ pub struct VirtioHal;
 // SAFETY: dma_alloc and mmio_phys_to_virt always return appropriate pointers based on their
 // parameters.
 unsafe impl Hal for VirtioHal {
-    fn dma_alloc(pages: usize, _direction: BufferDirection) -> (PhysAddr, NonNull<u8>) {
+    fn dma_alloc(
+        pages: usize,
+        _direction: BufferDirection,
+        access_platform: bool,
+    ) -> (PhysAddr, NonNull<u8>) {
+        assert!(!access_platform);
         assert_ne!(pages, 0);
         let layout = Layout::from_size_align(pages * PAGE_SIZE, PAGE_SIZE).unwrap();
         // SAFETY: The layout has a non-zero size because we just checked that `pages` is non-zero.
@@ -134,7 +140,13 @@ unsafe impl Hal for VirtioHal {
         (paddr, vaddr)
     }
 
-    unsafe fn dma_dealloc(_paddr: PhysAddr, vaddr: NonNull<u8>, pages: usize) -> i32 {
+    unsafe fn dma_dealloc(
+        _paddr: PhysAddr,
+        vaddr: NonNull<u8>,
+        pages: usize,
+        access_platform: bool,
+    ) -> i32 {
+        assert!(!access_platform);
         let layout = Layout::from_size_align(pages * PAGE_SIZE, PAGE_SIZE).unwrap();
         // SAFETY: the memory was allocated by `dma_alloc` above using the same allocator, and the
         // layout is the same as was used then.
@@ -148,13 +160,24 @@ unsafe impl Hal for VirtioHal {
         NonNull::new(paddr as _).unwrap()
     }
 
-    unsafe fn share(buffer: NonNull<[u8]>, _direction: BufferDirection) -> PhysAddr {
+    unsafe fn share(
+        buffer: NonNull<[u8]>,
+        _direction: BufferDirection,
+        access_platform: bool,
+    ) -> PhysAddr {
+        assert!(!access_platform);
         let vaddr = buffer.as_ptr() as *mut u8 as usize;
         // Nothing to do, as the host already has access to all memory.
         virt_to_phys(vaddr)
     }
 
-    unsafe fn unshare(_paddr: PhysAddr, _buffer: NonNull<[u8]>, _direction: BufferDirection) {
+    unsafe fn unshare(
+        _paddr: PhysAddr,
+        _buffer: NonNull<[u8]>,
+        _direction: BufferDirection,
+        access_platform: bool,
+    ) {
+        assert!(!access_platform);
         // Nothing to do, as the host already has access to all memory and we didn't copy the buffer
         // anywhere else.
     }
