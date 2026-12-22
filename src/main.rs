@@ -134,12 +134,12 @@ fn main(x0: u64, _x1: u64, _x2: u64, _x3: u64) -> ! {
 
     // SAFETY: We only call this once, and we trust that the FDT is correct and the platform has
     // mapped all MMIO regions appropriately.
-    unsafe { find_virtio_mmio_devices(&fdt, &mut devices) };
+    unsafe { find_virtio_mmio_devices(&fdt, idmap, &mut devices) };
 
     let mut pci_roots = pci_roots_info
         .into_iter()
         // SAFETY: We only call this once, and `map_fdt_regions` mapped the MMIO regions.
-        .map(|pci_root_info| unsafe { pci_root_info.init_pci() })
+        .map(|pci_root_info| unsafe { pci_root_info.init_pci(idmap) })
         .collect::<Vec<_>>();
 
     for pci_root in &mut pci_roots {

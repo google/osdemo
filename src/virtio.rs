@@ -2,11 +2,12 @@
 // This project is dual-licensed under Apache 2.0 and MIT terms.
 // See LICENSE-APACHE and LICENSE-MIT for details.
 
-use crate::{devices::Devices, is_compatible};
+use crate::{devices::Devices, is_compatible, pagetable::IdMap};
 use alloc::alloc::{alloc_zeroed, dealloc, handle_alloc_error};
 use core::{alloc::Layout, mem::size_of, ptr::NonNull};
 use dtoolkit::{Node, Tree, fdt::Fdt, standard::NodeStandard};
 use log::{debug, error, info, warn};
+use safe_mmio::PhysicalInstance;
 use virtio_drivers::{
     BufferDirection, Hal, PAGE_SIZE, PhysAddr,
     device::{
@@ -26,12 +27,15 @@ use virtio_drivers::{
 };
 
 const VIRTIO_MMIO_COMPATIBLE: &str = "virtio,mmio";
+const CONFIG_SPACE_OFFSET: usize = 0x100;
+
+const _: () = assert!(size_of::<VirtIOHeader>() == CONFIG_SPACE_OFFSET);
 
 /// # Safety
 ///
-/// Any VirtIO MMIO devices in the given device tree must exist and be mapped appropriately, and
-/// must not be constructed anywhere else.
-pub unsafe fn find_virtio_mmio_devices(fdt: &Fdt, devices: &mut Devices) {
+/// Any VirtIO MMIO devices in the given device tree must exist, and must not be constructed
+/// anywhere else.
+pub unsafe fn find_virtio_mmio_devices(fdt: &Fdt, idmap: &'static IdMap, devices: &mut Devices) {
     for node in fdt.root().children() {
         let node_name = node.name();
         if is_compatible(&node, &[VIRTIO_MMIO_COMPATIBLE]) {
@@ -46,12 +50,25 @@ pub unsafe fn find_virtio_mmio_devices(fdt: &Fdt, devices: &mut Devices) {
                         size_of::<VirtIOHeader>()
                     );
                 } else {
-                    let header =
-                        NonNull::new(region.address::<u64>().unwrap() as *mut VirtIOHeader)
-                            .unwrap();
-                    // SAFETY: The caller promised that the device tree is correct, VirtIO MMIO
-                    // devices are mapped, and no aliases are constructed to the MMIO region.
-                    match unsafe { MmioTransport::new(header, region_size) } {
+                    let base_address = region.address::<u64>().unwrap() as usize;
+                    // SAFETY: The caller promised that the VirtIO MMIO devices in the device tree
+                    // are valid and not accessed anywhere else.
+                    let header_physical = unsafe { PhysicalInstance::new(base_address) };
+                    // SAFETY: The caller promised that the VirtIO MMIO devices in the device tree
+                    // are valid and not accessed anywhere else.
+                    let config_space_physical = unsafe {
+                        PhysicalInstance::new_with_metadata(
+                            base_address + CONFIG_SPACE_OFFSET,
+                            region_size - CONFIG_SPACE_OFFSET,
+                        )
+                    };
+                    let header = idmap
+                        .take_mapped_device(header_physical)
+                        .expect("VirtIO MMIO device not mapped");
+                    let config_space = idmap
+                        .take_mapped_device(config_space_physical)
+                        .expect("VirtIO MMIO device config space not mapped");
+                    match MmioTransport::new_from_unique(header, config_space) {
                         Err(MmioError::InvalidDeviceID(DeviceTypeError::InvalidDeviceType(0))) => {
                             debug!("Ignoring VirtIO device with zero device ID.");
                         }

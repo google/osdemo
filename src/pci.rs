@@ -17,6 +17,7 @@ use dtoolkit::{
     standard::{NodeStandard, Range},
 };
 use log::{info, warn};
+use safe_mmio::PhysicalInstance;
 use virtio_drivers::transport::pci::bus::{
     BarInfo, Cam, Command, DeviceFunction, MemoryBarType, MmioCam, PciError, PciRoot,
 };
@@ -27,17 +28,19 @@ pub const PCIE_COMPATIBLE: &str = "pci-host-ecam-generic";
 #[derive(Debug)]
 pub struct PciRootInfo {
     cam: Cam,
-    mmio_base: *mut u8,
+    /// The physical address of the MMIO region for the CAM.
+    cam_base: u64,
+    /// The size in bytes of the MMIO region for the CAM.
+    cam_size: u64,
     ranges: Vec<PciRange>,
 }
 
 impl PciRootInfo {
     fn for_fdt_node(pci_node: FdtNode, cam: Cam, bar_range_limit: usize) -> Self {
         let region = pci_node.reg().unwrap().unwrap().next().unwrap();
-        let address = region.address::<u64>().unwrap();
-        let size = region.size::<u64>().unwrap();
-        info!("Reg: {:#x}-{:#x}", address, address + size);
-        assert_eq!(size, cam.size().into());
+        let cam_base = region.address::<u64>().unwrap();
+        let cam_size = region.size::<u64>().unwrap();
+        info!("Reg: {:#x}-{:#x}", cam_base, cam_base + cam_size);
 
         let mut ranges = Vec::new();
         for range in pci_node.ranges().unwrap().unwrap() {
@@ -63,7 +66,8 @@ impl PciRootInfo {
 
         Self {
             cam,
-            mmio_base: address as *mut u8,
+            cam_base,
+            cam_size,
             ranges,
         }
     }
@@ -89,10 +93,20 @@ impl PciRootInfo {
     /// # Safety
     ///
     /// This must only be called once per PCI root, to avoid creating aliases to the MMIO space. The
-    /// root info must refer to a valid MMIO region which has already been mapped appropriately.
-    pub unsafe fn init_pci(self) -> PciRoot<MmioCam<'static>> {
-        // SAFETY: The caller promises that the pointer is to a valid MMIO region.
-        let mut pci_root = PciRoot::new(unsafe { MmioCam::new(self.mmio_base, self.cam) });
+    /// root info must refer to a valid MMIO region.
+    pub unsafe fn init_pci(self, idmap: &'static IdMap) -> PciRoot<MmioCam<'static>> {
+        // SAFETY: The caller promises that the root info is for a valid MMIO region, and that this
+        // is only called once for each PCI root.
+        let region_physical = unsafe {
+            PhysicalInstance::new_with_metadata(
+                self.cam_base as usize,
+                self.cam_size as usize / size_of::<u32>(),
+            )
+        };
+        let region = idmap
+            .take_mapped_device(region_physical)
+            .expect("PCI CAM not mapped");
+        let mut pci_root = PciRoot::new(MmioCam::new_from_unique(region, self.cam).unwrap());
 
         let mut allocator = PciBarAllocator::new(self.ranges);
         for (device_function, info) in pci_root.enumerate_bus(0) {
