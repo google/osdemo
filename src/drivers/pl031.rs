@@ -7,7 +7,7 @@
 use crate::{drivers::DriverWithInterrupt, pagetable::IdMap};
 use arm_gic::{IntId, Trigger};
 use arm_pl031::Rtc;
-use dtoolkit::{Node, Property, fdt::Fdt, standard::NodeStandard};
+use dtoolkit::{Node, Property, Tree, fdt::Fdt, standard::NodeStandard};
 use log::info;
 use safe_mmio::{PhysicalInstance, UniqueMmioPointer};
 

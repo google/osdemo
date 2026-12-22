@@ -5,7 +5,7 @@
 use crate::{devices::Devices, is_compatible};
 use alloc::alloc::{alloc_zeroed, dealloc, handle_alloc_error};
 use core::{alloc::Layout, mem::size_of, ptr::NonNull};
-use dtoolkit::{Node, fdt::Fdt};
+use dtoolkit::{Node, Tree, fdt::Fdt, standard::NodeStandard};
 use log::{debug, error, info, warn};
 use virtio_drivers::{
     BufferDirection, Hal, PAGE_SIZE, PhysAddr,

@@ -12,7 +12,7 @@ use core::{
     fmt::{self, Debug, Display, Formatter},
 };
 use dtoolkit::{
-    Node,
+    Node, Tree,
     fdt::{Fdt, FdtNode},
     standard::{NodeStandard, Range},
 };
