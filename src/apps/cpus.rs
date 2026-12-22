@@ -14,7 +14,7 @@ use arm_gic::{
     irq_enable, wfi,
 };
 use arm_sysregs::el1::{accessors::read_mpidr_el1, registers::MpidrEl1};
-use dtoolkit::fdt::Fdt;
+use dtoolkit::{fdt::Fdt, standard::TreeStandard};
 use embedded_io::Write;
 use log::{error, info};
 use smccc::{

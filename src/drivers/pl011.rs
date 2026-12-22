@@ -5,7 +5,7 @@
 use super::InterruptDriven;
 use arm_gic::{IntId, InterruptGroup, Trigger, gicv3::GicCpuInterface};
 use arm_pl011_uart::{Interrupts, PL011Registers, Uart};
-use dtoolkit::{fdt::Fdt, standard::NodeStandard};
+use dtoolkit::{Tree, fdt::Fdt, standard::NodeStandard};
 use safe_mmio::PhysicalInstance;
 
 impl InterruptDriven for Uart<'_> {

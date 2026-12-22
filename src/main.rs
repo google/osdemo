@@ -36,9 +36,9 @@ use buddy_system_allocator::{Heap, LockedHeap};
 use core::ops::DerefMut;
 use devices::Devices;
 use dtoolkit::{
-    Node, Property,
+    Node, Property, Tree,
     fdt::{Fdt, FdtNode},
-    standard::{NodeStandard, Reg},
+    standard::{NodeStandard, Reg, TreeStandard},
 };
 use embedded_io::Write;
 use log::{LevelFilter, debug, error, info};

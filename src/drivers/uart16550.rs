@@ -4,7 +4,7 @@
 
 use super::InterruptDriven;
 use arm_gic::{IntId, InterruptGroup, Trigger, UniqueMmioPointer, gicv3::GicCpuInterface};
-use dtoolkit::{fdt::Fdt, standard::NodeStandard};
+use dtoolkit::{Tree, fdt::Fdt, standard::NodeStandard};
 use safe_mmio::PhysicalInstance;
 use uart_16550::{
     Uart16550,

@@ -11,7 +11,7 @@ use crate::{
     interrupts::{GIC, IrqHandler, set_private_irq_handler, set_shared_irq_handler},
 };
 use arm_gic::{IntId, Trigger, wfi};
-use dtoolkit::{Cells, Node, Property, fdt::FdtNode};
+use dtoolkit::{Cells, Node, Property, fdt::FdtNode, standard::NodeStandard};
 use safe_mmio::PhysicalInstance;
 
 /// Trait for device drivers which can handle interrupts.

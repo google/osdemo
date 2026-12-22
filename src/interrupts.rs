@@ -15,7 +15,11 @@ use arm_gic::{
         registers::{Gicd, GicrSgi},
     },
 };
-use dtoolkit::{Node, fdt::Fdt, standard::NodeStandard};
+use dtoolkit::{
+    Node, Tree,
+    fdt::Fdt,
+    standard::{NodeStandard, TreeStandard},
+};
 use log::{debug, info, trace};
 use percore::{ExceptionLock, exception_free};
 use safe_mmio::PhysicalInstance;
